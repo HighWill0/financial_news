@@ -20,3 +20,4 @@ def fetch_index_summary():
     #     raise Exception("Failed to retrieve index summary from API response.")
 
     return data.get("data", [])
+print(fetch_index_summary())

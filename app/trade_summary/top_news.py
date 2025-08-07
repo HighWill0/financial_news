@@ -8,7 +8,7 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.keys import Keys
-from selenium.common.exceptions import NoSuchElementException
+from selenium.common.exceptions import NoSuchElementException, TimeoutException
 from webdriver_manager.chrome import ChromeDriverManager
 import requests
 from bs4 import BeautifulSoup, Tag
@@ -81,172 +81,183 @@ def fetch_top_news_with_date(date_news=datetime.now().date(), type_news="stock")
     chrome_options.add_argument("--log-level=3")  # Suppress non-critical logs
     chrome_options.add_argument("--disable-usb")  # Disable USB to avoid error
     chrome_options.add_experimental_option("excludeSwitches", ["enable-logging"])
-
+    chrome_options.binary_location = (
+        "/usr/bin/google-chrome-stable"
+    )  # Adjust this path if necessary
     driver = webdriver.Chrome(
         service=Service(ChromeDriverManager().install()),
         options=chrome_options,
     )
-    driver.get(url)
-    wait = WebDriverWait(driver, 15)
-
+    
     try:
+        driver.get(url)
+        wait = WebDriverWait(driver, 15)
+
+        # Wait for page to load first
+        wait.until(EC.presence_of_element_located((By.TAG_NAME, "body")))
+        time.sleep(2)  # Give the page a moment to fully render
+
+        # Try to handle modal if it exists
+        try:
+            close_btn = wait.until(
+                EC.element_to_be_clickable(
+                    (By.CSS_SELECTOR, "div.ant-modal-content > button")
+                )
+            )
+            close_btn.click()
+            print("Modal closed successfully")
+        except (NoSuchElementException, TimeoutException):
+            print("No modal found or couldn't close it, continuing...")
+            # Continue anyway as modal might not always appear
+
+        # Wait for the main content to load
         wait.until(
             EC.presence_of_element_located(
-                (By.CSS_SELECTOR, "div.ant-modal-content > button")
+                (By.CLASS_NAME, "ReactVirtualized__Grid__innerScrollContainer")
             )
         )
-        close_btn = driver.find_element(
-            By.CSS_SELECTOR, "div.ant-modal-content > button"
-        )
-        close_btn.click()
-    except NoSuchElementException:
-        pass
 
-    wait.until(
-        EC.presence_of_element_located(
-            (By.CLASS_NAME, "ReactVirtualized__Grid__innerScrollContainer")
-        )
-    )
+        results = []
+        seen_urls = set()
+        previous_urls = set()
+        same_content_count = 0
+        max_scrolls = 50
+        scroll_step = 500
 
-    results = []
-    seen_urls = set()
-    previous_urls = set()
-    same_content_count = 0
-    max_scrolls = 50
-    scroll_step = 500
+        for i in range(max_scrolls):
+            driver.execute_script(f"window.scrollBy(0, {scroll_step});")
+            # print(f"Scroll attempt {i+1}: Scrolled by {scroll_step} pixels")
+            # time.sleep(2)
 
-    for i in range(max_scrolls):
-        driver.execute_script(f"window.scrollBy(0, {scroll_step});")
-        # print(f"Scroll attempt {i+1}: Scrolled by {scroll_step} pixels")
-        # time.sleep(2)
+            soup = BeautifulSoup(driver.page_source, "html.parser")
+            rows = soup.select(
+                "div.ReactVirtualized__Grid__innerScrollContainer > div.table_row"
+            )
 
-        soup = BeautifulSoup(driver.page_source, "html.parser")
-        rows = soup.select(
-            "div.ReactVirtualized__Grid__innerScrollContainer > div.table_row"
-        )
+            current_urls = {
+                row.select_one("a")["href"] for row in rows if row.select_one("a")
+            }
+            # print(f"Found {len(current_urls)} URLs after scroll {i+1}")
 
-        current_urls = {
-            row.select_one("a")["href"] for row in rows if row.select_one("a")
-        }
-        # print(f"Found {len(current_urls)} URLs after scroll {i+1}")
+            new_urls = current_urls - previous_urls
+            if not new_urls:
+                same_content_count += 1
+                if same_content_count >= 3:
+                    print("No new content loaded after 3 scrolls, stopping")
+                    break
+            else:
+                same_content_count = 0
+                previous_urls = current_urls
 
-        new_urls = current_urls - previous_urls
-        if not new_urls:
-            same_content_count += 1
-            if same_content_count >= 3:
-                print("No new content loaded after 3 scrolls, stopping")
-                break
-        else:
-            same_content_count = 0
-            previous_urls = current_urls
+            for row in rows:
+                news_item = row.select_one("a")
+                url = news_item["href"] if news_item else None
+                if not url or url in seen_urls:
+                    continue
+                seen_urls.add(url)
 
-        for row in rows:
-            news_item = row.select_one("a")
-            url = news_item["href"] if news_item else None
-            if not url or url in seen_urls:
-                continue
-            seen_urls.add(url)
+                full_url = BASE_URL + url if url.startswith("/") else url
 
-            full_url = BASE_URL + url if url.startswith("/") else url
+                title = row.select_one(".news-item-title")
+                title = title.text.strip() if title else ""
 
-            title = row.select_one(".news-item-title")
-            title = title.text.strip() if title else ""
+                desc = row.select_one(".des .LinesEllipsis")
+                desc = desc.text.strip() if desc else ""
 
-            desc = row.select_one(".des .LinesEllipsis")
-            desc = desc.text.strip() if desc else ""
+                source = row.select_one(".news-item-soure")
+                source = source.text.strip() if source else ""
 
-            source = row.select_one(".news-item-soure")
-            source = source.text.strip() if source else ""
+                datetime_text = row.select_one(".news-item-date")
+                if not datetime_text:
+                    continue
+                date_text = " ".join(datetime_text.text.split())
 
-            datetime_text = row.select_one(".news-item-date")
-            if not datetime_text:
-                continue
-            date_text = " ".join(datetime_text.text.split())
+                try:
+                    dt = datetime.strptime(date_text.strip(), "%d/%m/%Y %H:%M")
+                except ValueError:
+                    continue
 
-            try:
-                dt = datetime.strptime(date_text.strip(), "%d/%m/%Y %H:%M")
-            except ValueError:
-                continue
+                if dt.date() < date_news:
+                    return results
 
-            if dt.date() < date_news:
-                driver.quit()
-                return results
+                image_style = row.select_one(".news-item-image > div")
+                image_url = ""
+                if image_style and image_style.get("style"):
+                    img_match = re.search(r'url\("(.+?)"\)', image_style["style"])
+                    image_url = img_match.group(1) if img_match else ""
 
-            image_style = row.select_one(".news-item-image > div")
-            image_url = ""
-            if image_style and image_style.get("style"):
-                img_match = re.search(r'url\("(.+?)"\)', image_style["style"])
-                image_url = img_match.group(1) if img_match else ""
-
-            html_content = None
-            try:
-                detail_resp = requests.get(full_url, headers=headers)
-                if detail_resp.status_code == 200:
-                    detail_soup = BeautifulSoup(detail_resp.content, "html.parser")
-                    html_block = detail_soup.find("div", class_="content-seo")
-                    if html_block:
-                        filtered_html = [
-                            p
-                            for p in html_block.find_all("p")
-                            if isinstance(p, Tag) and not p.find("a")
-                        ]
-                        raw_text = "\n".join(
-                            [p.get_text(strip=True) for p in filtered_html]
-                        )
-                        html_content = " ".join(raw_text.split())
-            except Exception as e:
-                print(f"Error fetching details for {full_url}: {e}")
-
-            symbol_data = []
-            list_symbols = row.find("div", class_="list-symbols")
-            if list_symbols:
-                for a_tag in list_symbols.find_all("a", class_="text-bold"):
-                    name_div = a_tag.find("div", class_="name")
-                    last_div = a_tag.find("div", class_="last")
-                    change_percent_div = a_tag.find("div", class_="changePercent")
-                    change_div = a_tag.find("div", class_="change")
-
-                    price = None
-                    if last_div:
-                        try:
-                            price = float(last_div.text.strip().replace(",", ""))
-                        except ValueError:
-                            print(f"Failed to convert price: {last_div.text.strip()}")
-
-                    change_percent = None
-                    if change_percent_div:
-                        try:
-                            change_percent = float(
-                                change_percent_div.text.strip().replace(",", "")
+                html_content = None
+                try:
+                    detail_resp = requests.get(full_url, headers=headers)
+                    if detail_resp.status_code == 200:
+                        detail_soup = BeautifulSoup(detail_resp.content, "html.parser")
+                        html_block = detail_soup.find("div", class_="content-seo")
+                        if html_block:
+                            filtered_html = [
+                                p
+                                for p in html_block.find_all("p")
+                                if isinstance(p, Tag) and not p.find("a")
+                            ]
+                            raw_text = "\n".join(
+                                [p.get_text(strip=True) for p in filtered_html]
                             )
-                        except ValueError:
-                            print(
-                                f"Failed to convert changePercent: {change_percent_div.text.strip()}"
-                            )
+                            html_content = " ".join(raw_text.split())
+                except Exception as e:
+                    print(f"Error fetching details for {full_url}: {e}")
 
-                    symbol_info = {
-                        "symbol": name_div.text.strip() if name_div else None,
-                        "price": price,
-                        "changePercent": change_percent,
-                        "change": change_div.text.strip() if change_div else None,
+                symbol_data = []
+                list_symbols = row.find("div", class_="list-symbols")
+                if list_symbols:
+                    for a_tag in list_symbols.find_all("a", class_="text-bold"):
+                        name_div = a_tag.find("div", class_="name")
+                        last_div = a_tag.find("div", class_="last")
+                        change_percent_div = a_tag.find("div", class_="changePercent")
+                        change_div = a_tag.find("div", class_="change")
+
+                        price = None
+                        if last_div:
+                            try:
+                                price = float(last_div.text.strip().replace(",", ""))
+                            except ValueError:
+                                print(f"Failed to convert price: {last_div.text.strip()}")
+
+                        change_percent = None
+                        if change_percent_div:
+                            try:
+                                change_percent = float(
+                                    change_percent_div.text.strip().replace(",", "")
+                                )
+                            except ValueError:
+                                print(
+                                    f"Failed to convert changePercent: {change_percent_div.text.strip()}"
+                                )
+
+                        symbol_info = {
+                            "symbol": name_div.text.strip() if name_div else None,
+                            "price": price,
+                            "changePercent": change_percent,
+                            "change": change_div.text.strip() if change_div else None,
+                        }
+                        symbol_data.append(symbol_info)
+
+                results.append(
+                    {
+                        "title": title,
+                        "short_description": desc,
+                        "source": source,
+                        "time": dt,
+                        "url": url,
+                        "image": image_url,
+                        "symbols": symbol_data,
+                        "html_content": html_content,
                     }
-                    symbol_data.append(symbol_info)
+                )
 
-            results.append(
-                {
-                    "title": title,
-                    "short_description": desc,
-                    "source": source,
-                    "time": dt,
-                    "url": url,
-                    "image": image_url,
-                    "symbols": symbol_data,
-                    "html_content": html_content,
-                }
-            )
-
-    driver.quit()
-    return results
+        return results
+    
+    finally:
+        driver.quit()
 
 
 # a = fetch_top_news_with_date(date_news="2025-06-28", type_news="stock")
+print(fetch_top_news_with_date(type_news="stock"))

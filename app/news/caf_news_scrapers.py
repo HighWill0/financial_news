@@ -193,3 +193,4 @@ def fetch_caf_news(date_from="", date_to=""):
                 except ValueError:
                     continue
         return final_data
+print(fetch_caf_news())

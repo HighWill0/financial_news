@@ -31,12 +31,12 @@ def fetch_khoi_ngoai(codesource="HNXINDEX", period="1D"):
 
     result = data.get("result", {})
 
-    first_volume = result.get("tradingVolumeChart", [None])[0]
-    first_value = result.get("tradingValueChart", [None])[0]
+    volume = result.get("tradingVolumeChart", [])
+    value = result.get("tradingValueChart", [])
 
     return {
-        "tradingVolumeChart_first": first_volume,
-        "tradingValueChart_first": first_value,
+        "tradingVolumeChart_first": volume,
+        "tradingValueChart_first": value,
     }
 
 
@@ -50,7 +50,7 @@ def get_data_khoi_ngoai(period="1D"):
 
             result[code] = {"data": data}
 
-        return {"source": "Khoi Ngoai", "data": result}
+        return {"source": "Khoi Ngoai", "data": result, "period": period}
 
     except Exception as e:
         return {"error": str(e)}

@@ -23,3 +23,4 @@ def fetch_top_netforeign():
         raise Exception("Failed to retrieve top Net Foreign from API response.")
 
     return data.get("result", [])
+print(fetch_top_netforeign())
