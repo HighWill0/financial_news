@@ -6,8 +6,11 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./app:/app/app   # Gắn thư mục app trong host vào /app/app trong container
+      - ./app:/app/app
+      - ./cassandra_client:/app/cassandra_client
     working_dir: /app/app
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
     restart: always
     shm_size: '2gb'
+    enviroment:
+      - PYTHONPATH=/app

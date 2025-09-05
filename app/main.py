@@ -4,8 +4,14 @@ from typing import Optional
 from app.news.vnb_news_scraper import fetch_vnb_news
 from app.news.vst_news_scraper import fetch_vst_news
 from app.news.caf_news_scrapers import fetch_caf_news
-
+import requests
 from datetime import datetime, timedelta
+import asyncio
+import aiohttp
+from typing import Dict, List, Any, Optional
+from robyn import Robyn
+from robyn.responses import Response
+import json
 
 app = FastAPI()
 
@@ -273,3 +279,164 @@ async def get_top_news(
 #         return {"source": "MarketWatch News", "data": market_watch_news_data}
 #     except Exception as e:
 #         return {"error": str(e)}
+
+from fastapi import FastAPI, Query
+from fastapi.responses import JSONResponse
+
+@app.get("/symbol_information/")
+async def get_symbol_information(symbol: str = Query(..., description="Stock symbol")):
+    """
+    Get single symbol information
+    """
+    from app.trade_summary.symbol_information import fetch_symbol_information, ErrorResponse, APIResponse
+
+    if not symbol:
+        error_response = ErrorResponse(
+            status="error",
+            error="MISSING_PARAMETER",
+            message="Symbol parameter is required"
+        )
+        return JSONResponse(
+            status_code=400,
+            content=error_response.to_dict()
+        )
+
+    try:
+        symbol_data, execution_time = await fetch_symbol_information(symbol)
+        api_response = APIResponse(
+            status="success",
+            message=f"Successfully fetched information for symbol: {symbol}",
+            data=symbol_data,
+            execution_time_ms=execution_time
+        )
+        return JSONResponse(
+            status_code=200,
+            content=api_response.to_dict()
+        )
+    except Exception as e:
+        error_response = ErrorResponse(
+            status="error",
+            error="FETCH_ERROR",
+            message=str(e)
+        )
+        return JSONResponse(
+            status_code=500,
+            content=error_response.to_dict()
+        )
+    
+@app.get("/ssi_stock_info/")
+async def get_ssi_stock_info():  # Đổi tên để tránh trùng với function trên
+    """
+    Get SSI symbols information
+    """
+    from app.trade_summary.symbol_information import symbol_general_information, ErrorResponse, APIResponse
+    import time
+
+    start_time = time.time()
+    
+    try:
+        # Sửa cách nhận return value
+        symbol_data = await symbol_general_information()
+        execution_time = (time.time() - start_time) * 1000  # Convert to ms
+        
+        # Tạo symbol_snapshot objects từ data
+        symbols_with_snapshots = []
+        
+        for symbol_info in symbol_data:
+            if symbol_info:
+                # Mapping từ SSI API response sang symbol_snapshot schema
+                snapshot = {
+                    "symbol_code": symbol_info.get('symbol', ''),
+                    "symbol_name": symbol_info.get('fullName', ''),
+                    "exchange": symbol_info.get('exchange', ''),
+                    "symbol_type": symbol_info.get('type', ''),
+                    "isin": symbol_info.get('isin', ''),
+                    "client_name": symbol_info.get('clientName', ''),
+                    "client_name_en": symbol_info.get('clientNameEn', ''),
+                    # Thêm các field khác từ schema nếu có trong response
+                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                }
+                symbols_with_snapshots.append(snapshot)
+        
+        api_response = APIResponse(
+            status="success",
+            message=f"Successfully fetched {len(symbols_with_snapshots)} SSI symbols",
+            data={
+                "symbols": symbols_with_snapshots,
+                "total_count": len(symbols_with_snapshots)
+            },
+            execution_time_ms=execution_time
+        )
+        
+        return JSONResponse(
+            status_code=200,
+            content=api_response.to_dict()  # Sửa: thêm .to_dict()
+        )
+        
+    except Exception as e:
+        execution_time = (time.time() - start_time) * 1000
+        error_response = ErrorResponse(
+            status="error",
+            error="FETCH_ERROR",
+            message=str(e)
+        )
+        return JSONResponse(
+            status_code=500,
+            content=error_response.to_dict()
+        )
+
+@app.get("/index_group_symbol/{index}")
+async def get_index_group_symbol(index: str):
+    """
+    Get index group symbols
+    """
+    from app.trade_summary.index_group_symbol import fectch_index_group_symbol, ErrorResponse, APIResponse
+    
+    try:   
+        index_group_symbols = fectch_index_group_symbol(index)
+        
+        if not index_group_symbols:
+            error_response = ErrorResponse(
+                status="error",
+                error="NOT_FOUND",
+                message=f"No symbols found for index: {index}"
+            )
+            return JSONResponse(
+                status_code=404,
+                content=error_response.to_dict()
+            )
+        
+        api_response = APIResponse(
+            status="success",
+            message=f"Successfully fetched symbols for index: {index}",
+            data=index_group_symbols
+        )
+        
+        return JSONResponse(
+            status_code=200,
+            content=api_response.to_dict()
+        )
+        
+    except Exception as e:
+        error_response = ErrorResponse(
+            status="error",
+            error="FETCH_ERROR",
+            message=str(e)
+        )
+        return JSONResponse(
+            status_code=500,
+            content=error_response.to_dict()
+        )
+
+@app.get("/exchange_summary/")
+async def get_exchange_summary():
+    """
+    Get exchange summary data
+    """
+    from app.trade_summary.exchange_summary import fetch_exchange_summary
+
+    try:
+        exchange_summary_data = fetch_exchange_summary()
+        return {"source": "Exchange Summary", "data": exchange_summary_data}
+    except Exception as e:
+        return {"error": str(e)}

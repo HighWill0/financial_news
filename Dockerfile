@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y \
 
 ENV CHROME_BIN=/usr/bin/google-chrome
 ENV PATH="$PATH:/root/.local/bin"
+ENV PYTHONPATH=/app
 
 RUN google-chrome --version || echo "Google Chrome install failed"
 
@@ -25,5 +26,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY ./app ./app
+COPY ./cassandra_client ./cassandra_client
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
