@@ -2,25 +2,25 @@
 
 ## Overview
 
-**Finmetric** is a FastAPI-based financial news and market data API for the Vietnamese stock market. The system aggregates real-time financial news from Vietnamese sources and provides market data endpoints through RESTful APIs.
+**Finmetric** is a FastAPI-based financial news and market metrics API for the Vietnamese stock market. The system aggregates real-time financial metrics from Vietnamese sources and provides market data endpoints through RESTful APIs.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                         System Overview                              │
+│                         System Overview                             │
 ├─────────────────────────────────────────────────────────────────────┤
-│                                                                       │
-│  ┌──────────────────┐    ┌──────────────┐    ┌─────────────────┐   │
-│  │ Financial News   │    │   Windmill   │    │   Finhouse      │   │
-│  │      API         │───▶│  Scheduler   │───▶│    API v3       │   │
-│  │  (Data Source)   │    │  (Orchestr.) │    │  (Storage)      │   │
-│  └──────────────────┘    └──────────────┘    └────────┬────────┘   │
-│                                                     │              │
-│                                                     ▼              │
-│                                          ┌─────────────────┐      │
-│                                          │   MongoDB       │      │
-│                                          │   ClickHouse    │      │
-│                                          └─────────────────┘      │
-│                                                                       │
+│                                                                     │
+│  ┌───────────────────┐    ┌──────────────┐    ┌─────────────────┐   │
+│  │ Financial Metrics │    │   Windmill   │    │   Finhouse      │   │
+│  │      API          │───▶│  Scheduler   │───▶│    API v3      │   │
+│  │  (Data Source)    │    │  (Orchestr.) │    │  (Storage)      │   │
+│  └───────────────────┘    └──────────────┘    └────────┬────────┘   │
+│                                                        │            │
+│                                                        ▼            │
+│                                          ┌─────────────────┐        │
+│                                          │   MongoDB       │        │
+│                                          │   ClickHouse    │        │
+│                                          └─────────────────┘        │
+│                                                                     │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -54,30 +54,30 @@ Workflow automation for scheduled data collection:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│                     Windmill Flow                               │
+│                     Windmill Flow                              │
 ├────────────────────────────────────────────────────────────────┤
-│                                                                  │
-│  1. validate_inputs                                             │
-│     ├── stock_market validation                                 │
-│     └── API URL configuration                                   │
-│                                                                  │
-│  2. health_check                                                │
-│     └── Verify Financial News API endpoints                     │
-│                                                                  │
-│  3. fetch_market_data  ─────────────────────────┐               │
-│     ├── Fetch from 7 API endpoints              │               │
-│     └── Return raw data with metadata           │               │
-│                                                  │               │
-│  4. transform_metrics_data  ───────────────────┤               │
-│     ├── Transform to IndexMetricCreate          │               │
-│     ├── Transform to SectorMetricCreate         │               │
-│     ├── Transform to ForeignTradingMetric       │               │
-│     ├── Transform to InvestorMetric             │               │
-│     └── Transform to FluctuationMetric          │               │
-│                                                  │               │
-│  5. store_metrics_via_api  ◄────────────────────┘               │
-│     └── POST /api/v3/metrics/daily                            │
-│                                                                  │
+│                                                                │
+│  1. validate_inputs                                            │
+│     ├── stock_market validation                                │
+│     └── API URL configuration                                  │
+│                                                                │
+│  2. health_check                                               │
+│     └── Verify Financial News API endpoints                    │
+│                                                                │
+│  3. fetch_market_data  ─────────────────────────┐              │
+│     ├── Fetch from 7 API endpoints              │              │
+│     └── Return raw data with metadata           │              │
+│                                                 │              │
+│  4. transform_metrics_data  ────────────────────┤              │
+│     ├── Transform to IndexMetricCreate          │              │
+│     ├── Transform to SectorMetricCreate         │              │
+│     ├── Transform to ForeignTradingMetric       │              │
+│     ├── Transform to InvestorMetric             │              │
+│     └── Transform to FluctuationMetric          │              │
+│                                                 │              │
+│  5. store_metrics_via_api  ◄────────────────────┘              │
+│     └── POST /api/v3/metrics/daily                             │
+│                                                                │
 └────────────────────────────────────────────────────────────────┘
 ```
 
