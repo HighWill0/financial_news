@@ -19,6 +19,10 @@ timeout-decorator
 matplotlib
 timeout-decorator
 fastapi
-uvicorn
+uvicorn[standard]
 beautifulsoup4
 requests
+python-dotenv
+motor
+pydantic
+pydantic-core

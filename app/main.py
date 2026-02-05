@@ -1,13 +1,38 @@
 # app/main.py
 from fastapi import FastAPI, Query
 from typing import Optional
-from news.vnb_news_scraper import fetch_vnb_news
-from news.vst_news_scraper import fetch_vst_news
-from news.caf_news_scrapers import fetch_caf_news
-
 from datetime import datetime, timedelta
+import logging
+from dotenv import load_dotenv
 
-app = FastAPI()
+# News scrapers
+from app.news.vnb_news_scraper import fetch_vnb_news
+from app.news.vst_news_scraper import fetch_vst_news
+from app.news.caf_news_scrapers import fetch_caf_news
+from app.trade_summary.index_fluctuation import fetch_index_fluctuation
+from app.trade_summary.index_summary import fetch_index_summary
+from app.trade_summary.top_sectors import fetch_icb_fluctuation
+from app.trade_summary.top_netforeign import fetch_top_netforeign
+from app.trade_summary.top_interested_stocks import fetch_top_interested_stocks
+from app.trade_summary.khoi_tu_doanh import get_data_khoi_tu_doanh
+from app.trade_summary.khoi_ngoai import get_data_khoi_ngoai
+from app.trade_summary.top_news import fetch_top_news_with_date
+
+
+load_dotenv()
+
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="Financial News API",
+    description="API for Vietnamese financial news and market data",
+    version="2.0.0",
+)
+# ============================================================================
+# Include API Routers
+# ============================================================================
 
 
 def daterange(start_date, end_date):
@@ -75,7 +100,6 @@ def get_top_sectors(interval: str = Query("1D", regex="^(1D|1W|1M|3M|6M|1Y|YTD)$
     """
     Fetch top sectors data, filter key fields, and sort by changePercent descending.
     """
-    from trade_summary.top_sectors import fetch_icb_fluctuation
 
     try:
         icb_codes_list = "0001,1000,2000,3000,4000,5000,6000,7000,8000,9000"
@@ -112,7 +136,6 @@ def get_top_netforeign():
     """
     Fetch top net foreign buy/sell data.
     """
-    from trade_summary.top_netforeign import fetch_top_netforeign
 
     try:
         netforeign_data = fetch_top_netforeign()
@@ -143,7 +166,6 @@ def get_top_interested_stocks():
     """
     Fetch top interested stocks data.
     """
-    from trade_summary.top_interested_stocks import fetch_top_interested_stocks
 
     try:
         top_stocks = fetch_top_interested_stocks()
@@ -157,7 +179,6 @@ def get_khoi_tu_doanh(period: str = Query("1W", regex="^(1W|1M|6M|1Y|YTD)$")):
     """
     Fetch Khoi Tu Doanh data for a given period.
     """
-    from trade_summary.khoi_tu_doanh import get_data_khoi_tu_doanh
 
     try:
         khoi_tu_doanh_data = get_data_khoi_tu_doanh(period)
@@ -171,7 +192,6 @@ def get_khoi_ngoai(period: str = Query("1D", regex="^(1D|1W|1M|3M|6M|1Y)$")):
     """
     Fetch Khoi Ngoai data for a given period.
     """
-    from trade_summary.khoi_ngoai import get_data_khoi_ngoai
 
     try:
         khoi_ngoai_data = get_data_khoi_ngoai(period)
@@ -185,7 +205,6 @@ def get_index_summary():
     """
     Fetch index summary data.
     """
-    from trade_summary.index_summary import fetch_index_summary
 
     try:
         index_summary_data = fetch_index_summary()
@@ -199,7 +218,6 @@ def get_index_fluctuation(index_name: str = Query("HSX", enum=["HSX", "HNX", "UP
     """
     Fetch index fluctuation data for a given index name (HSX, HNX, or UPCOM).
     """
-    from trade_summary.index_fluctuation import fetch_index_fluctuation
 
     try:
         index_fluctuation_data = fetch_index_fluctuation(index_name)
@@ -236,7 +254,6 @@ def get_top_news(
     """
     Fetch top news articles from various sources.
     """
-    from trade_summary.top_news import fetch_top_news_with_date
 
     try:
         top_news_data = fetch_top_news_with_date(date_news, type_news)
@@ -244,30 +261,3 @@ def get_top_news(
     except Exception as e:
         return {"error": str(e)}
 
-
-@app.get("/yahoo_finance_news")
-def get_yahoo_finance_news():
-    """
-    Fetch international news articles from various sources.
-    """
-    from international_news.yah_news import fetch_yah_news
-
-    try:
-        yah_news_data = fetch_yah_news()
-        return {"source": "International News", "data": yah_news_data}
-    except Exception as e:
-        return {"error": str(e)}
-
-
-@app.get("/market_watch_news")
-def get_market_watch_news():
-    """
-    Fetch stock market news from MarketWatch.
-    """
-    from international_news.market_watch_news import fetch_market_watch_news
-
-    try:
-        market_watch_news_data = fetch_market_watch_news()
-        return {"source": "MarketWatch News", "data": market_watch_news_data}
-    except Exception as e:
-        return {"error": str(e)}
